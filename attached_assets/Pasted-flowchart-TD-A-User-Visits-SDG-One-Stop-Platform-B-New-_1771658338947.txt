@@ -1,0 +1,57 @@
+flowchart TD
+A([ User Visits SDG One-Stop Platform]) --> B{New or Returning User?}
+B -->|New User| C[Register / Sign Up]
+C --> D{Select Role}
+D --> E1[ Student / Researcher]
+D --> E2[ Government Body]
+D --> E3[ General Public]
+B -->|Returning User| F[Login & View Personalized Dashboard]
+E1 & E2 & E3 --> F
+F --> G{What do you want to do?}
+%% Branch 1: Explore SDGs
+G -->|Explore SDGs| H[ SDG Repository]
+H --> H1[Browse All 17 SDGs]
+H1 --> H2[Select an SDG]
+H2 --> H3[View Projects, Research & Resources]
+H3 --> H4{Interested?}
+H4 -->|Join a Project| I1[Submit Project / Initiative]
+H4 -->|Submit Your Own| I2[ Collaboration Tool]
+H4 -->|Just Learning| H5[Save to Bookmarks]
+%% Branch 2: Collaboration
+G -->|Find Collaborators| I1
+I1 --> I3[Search by SDG, Skill, or Location]
+I3 --> I4[View Profiles & Ongoing Projects]
+I4 --> I5[Send Collaboration Request]
+I5 --> I6[Form Team & Start Project]
+I6 --> I2
+%% Branch 3: Submit Project
+I2 --> J1[Fill Project Details]
+J1 --> J2[Tag Relevant SDGs]
+J2 --> J3[Project Listed in Repository]
+J3 --> J4[Community Upvotes & Reviews]
+%% Branch 4: Progress Tracking
+G -->|Track Progress| K[ Progress Dashboard]
+K --> K1[Global SDG Progress Overview]
+K --> K2[My Projects & Contributions]
+K --> K3[SDG Impact Score by Region]
+%% Branch 5: Gamification
+G -->|Gamification Zone| L[ Gamification Hub]
+L --> L1[Take SDG Quizzes & Challenges]
+L --> L2[Complete Sustainability Missions]
+L --> L3[Earn Badges & Points]
+L3 --> L4[Climb Leaderboard]
+L4 --> L5[Unlock Rewards & Certificates]
+%% All paths feed back to impact
+H5 & I6 & J4 & K3 & L5 --> M[ User Impact Profile Updated]
+M --> N[Contribute to SDG 17 — Partnership for Goals]
+N --> O([ Accelerating Global SDG Progress])
+%% Styling
+style A fill:#2E7D32,color:#fff,stroke:#1B5E20
+style O fill:#2E7D32,color:#fff,stroke:#1B5E20
+style N fill:#1565C0,color:#fff,stroke:#0D47A1
+style H fill:#F9A825,color:#000,stroke:#F57F17
+style I1 fill:#6A1B9A,color:#fff,stroke:#4A148C
+style I2 fill:#6A1B9A,color:#fff,stroke:#4A148C
+style K fill:#00838F,color:#fff,stroke:#006064
+style L fill:#C62828,color:#fff,stroke:#B71C1C
+style M fill:#558B2F,color:#fff,stroke:#33691E
