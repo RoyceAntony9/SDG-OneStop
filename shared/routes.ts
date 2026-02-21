@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { insertProjectSchema, insertCollabSchema, insertUserProfileSchema, projects, userProfiles, collaborationRequests } from './schema';
+import { insertProjectSchema, insertCollabSchema, insertUserProfileSchema, projects, userProfiles, collaborationRequests, type CreateProjectRequest, type CreateCollabRequest, type UpdateCollabRequest, type UserProfile } from './schema';
+
+export type { CreateProjectRequest, CreateCollabRequest, UpdateCollabRequest, UserProfile };
 
 export const errorSchemas = {
   validation: z.object({
