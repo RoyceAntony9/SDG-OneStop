@@ -1,0 +1,279 @@
+You are a senior full-stack engineer and product designer.
+
+Upgrade my existing SDG One-Stop Platform (Node.js + Express + PostgreSQL + React frontend) by implementing a deeply engaging gamification system that goes beyond basic points and badges.
+
+The platform already has:
+
+* Authentication (Replit Auth)
+* User roles (Student/Researcher, Government Body, General Public)
+* SDG repository and projects
+* Collaboration hub
+* Basic gamification (points, leaderboard)
+* Dashboard
+
+Your task is to REBUILD the gamification system into a multi-layered, scalable, and addictive experience.
+
+---
+
+### 1. USER IDENTITY SYSTEM (CORE FEATURE)
+
+Replace static roles with dynamic SDG identities.
+
+Create:
+
+* Table: `user_identities`
+
+  * id
+  * user_id (FK)
+  * primary_identity (enum: Climate Hacker, Poverty Slayer, Policy Architect, Health Guardian, etc.)
+  * level (int)
+  * xp (int)
+  * created_at
+
+Rules:
+
+* Users choose a starting identity based on SDG interest
+* XP is earned through platform actions
+* Level increases based on XP thresholds (use exponential scaling)
+* Show identity badge and level on profile and leaderboard
+
+---
+
+### 2. IMPACT + REPUTATION + INFLUENCE SYSTEM
+
+Replace single points with 3 metrics:
+
+Create table: `user_scores`
+
+* user_id (FK)
+* impact_score (int)
+* reputation_score (int)
+* influence_score (int)
+* last_updated
+
+Logic:
+
+* Impact Score:
+
+  * +50 for project submission
+  * +20 for joining mission
+  * +100 for completing mission
+* Reputation Score:
+
+  * +10 per upvote from verified users
+  * +50 for government endorsement
+* Influence Score:
+
+  * Based on followers, profile views, collaboration requests
+
+Update leaderboard to support:
+
+* Global ranking
+* City ranking
+* Category ranking (per SDG)
+
+---
+
+### 3. LIVE MISSIONS SYSTEM (CRITICAL)
+
+Create dynamic missions users can join.
+
+Tables:
+`missions`
+
+* id
+* title
+* description
+* sdg_goal
+* location
+* start_date
+* end_date
+* created_by
+* status (active/completed)
+
+`mission_participants`
+
+* id
+* mission_id (FK)
+* user_id (FK)
+* role (leader/member)
+* contribution_score
+* proof_submission (text/url)
+* status
+
+Features:
+
+* Users can join missions
+* Upload proof (images, links, reports)
+* Track team progress
+* Countdown timer
+* Mission leaderboard (top contributors)
+
+---
+
+### 4. SDG SKILL TREE SYSTEM
+
+Create structured progression system.
+
+Tables:
+`skills`
+
+* id
+* name
+* category (SDG-based)
+* level_required
+* description
+
+`user_skills`
+
+* user_id (FK)
+* skill_id (FK)
+* unlocked_at
+
+Logic:
+
+* Skills unlock via:
+
+  * Missions completed
+  * Quizzes passed
+  * Contributions made
+* Show skill tree visually on frontend
+
+---
+
+### 5. WEEKLY SDG CHALLENGES
+
+Create recurring events.
+
+Table:
+`weekly_challenges`
+
+* id
+* sdg_focus
+* title
+* description
+* start_date
+* end_date
+* reward_points
+
+Features:
+
+* Auto-generate weekly challenges
+* Allow submissions
+* Voting system
+* Declare winners
+* Reward bonus scores
+
+---
+
+### 6. AI COLLABORATION MATCHING
+
+Implement smart matching logic.
+
+Function:
+
+* Match users based on:
+
+  * SDG interests
+  * Skills
+  * Past activity
+  * Location
+
+Output:
+
+* Suggested teammates
+* Suggested missions
+
+Create endpoint:
+GET /api/matchmaking/:userId
+
+---
+
+### 7. STREAKS + ENGAGEMENT HOOKS
+
+Add behavioral retention features.
+
+Table:
+`user_streaks`
+
+* user_id
+* current_streak
+* longest_streak
+* last_active_date
+
+Logic:
+
+* Increment streak if user performs meaningful action daily
+* Reset if inactive
+
+Add notifications:
+
+* “You are close to leveling up”
+* “Your mission team is falling behind”
+
+---
+
+### 8. FRONTEND REQUIREMENTS (IMPORTANT)
+
+Redesign UI with:
+
+* Gamified dashboard
+* Progress bars for level + scores
+* Identity badge display
+* Mission cards with timers
+* Leaderboards (tabs: Global, Local, SDG-specific)
+* Skill tree visualization (tree or graph layout)
+
+Make UI:
+
+* Clean
+* Modern
+* Slightly game-like but still professional
+
+---
+
+### 9. API ENDPOINTS
+
+Create REST APIs:
+
+POST /api/missions
+GET /api/missions
+POST /api/missions/join
+POST /api/missions/proof
+
+GET /api/leaderboard
+GET /api/user/:id/profile
+
+POST /api/skills/unlock
+GET /api/challenges
+
+GET /api/matchmaking/:userId
+
+---
+
+### 10. CONSTRAINTS
+
+* Use PostgreSQL for all schemas
+* Ensure proper foreign keys and indexing
+* Maintain scalability
+* Keep code modular and clean
+* Use TypeScript where applicable
+* Ensure authentication is respected in all endpoints
+
+---
+
+### OUTPUT FORMAT
+
+* Provide backend schema (SQL)
+* Provide API route implementations (Express)
+* Provide frontend component structure (React)
+* Include sample UI layouts where needed
+
+---
+
+Goal:
+Transform this platform from a simple SDG project hub into a highly engaging, game-like ecosystem that drives real-world impact, collaboration, and retention.
+
+Think like you are building the Duolingo + LinkedIn + GitHub of sustainability.
+
+Do not simplify. Build it production-ready.
