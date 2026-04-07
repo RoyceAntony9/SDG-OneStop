@@ -13,6 +13,7 @@ import Sdgs from "@/pages/Sdgs";
 import Projects from "@/pages/Projects";
 import ProjectDetails from "@/pages/ProjectDetails";
 import Gamification from "@/pages/Gamification";
+import MediDash from "@/pages/MediDash";
 import Profile from "@/pages/Profile";
 
 function AuthenticatedApp() {
@@ -36,6 +37,7 @@ function AuthenticatedApp() {
               <Route path="/projects" component={Projects} />
               <Route path="/projects/:id" component={ProjectDetails} />
               <Route path="/gamification" component={Gamification} />
+              <Route path="/games/medi-dash" component={MediDash} />
               <Route path="/profile" component={Profile} />
               <Route component={NotFound} />
             </Switch>

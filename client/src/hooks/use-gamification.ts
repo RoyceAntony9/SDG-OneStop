@@ -289,6 +289,30 @@ export function useScoreLeaderboard(type: 'impact' | 'reputation' | 'influence')
 }
 
 // ============================================
+// XP AWARD (for games)
+// ============================================
+
+export function useAddXp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (amount: number) => {
+      const res = await fetch('/api/xp/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount }),
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Failed to add XP');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/identity'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scores'] });
+    },
+  });
+}
+
+// ============================================
 // MATCHMAKING
 // ============================================
 

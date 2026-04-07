@@ -16,9 +16,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import {
   Trophy, Medal, Star, Award, Crown, Flame, Zap, Target, Users,
-  Lock, CheckCircle, Globe, Map, Timer, ArrowUp, Shield, Swords, TrendingUp
+  Lock, CheckCircle, Globe, Map, Timer, ArrowUp, Shield, Swords, TrendingUp, Gamepad2, Heart, ArrowRight
 } from "lucide-react";
 import { SdgIcon } from "@/components/SdgIcon";
+import { Link } from "wouter";
 
 // ─────────────────────────────────────────────
 // COUNTDOWN TIMER
@@ -621,6 +622,118 @@ function BadgesTab() {
 }
 
 // ─────────────────────────────────────────────
+// GAMES TAB
+// ─────────────────────────────────────────────
+function GamesTab() {
+  const GAMES = [
+    {
+      id: 'medi-dash',
+      sdg: 3,
+      title: 'MediDash',
+      subtitle: 'Drive the ambulance, deliver medicine, save lives',
+      description: 'Navigate your ambulance through the city, pick up medicine and vaccines from the hospital, and treat all patients before time runs out.',
+      xpWin: 75,
+      xpPlay: 15,
+      icon: <Heart className="w-8 h-8 text-red-500" />,
+      bgClass: 'from-green-500/10 to-emerald-500/10 border-green-200',
+      tag: 'Good Health & Well-Being',
+      tagColor: 'bg-green-100 text-green-700 border-green-200',
+      href: '/games/medi-dash',
+      status: 'live',
+    },
+    {
+      id: 'climate-racer',
+      sdg: 13,
+      title: 'Climate Racer',
+      subtitle: 'Race to cut emissions before the tipping point',
+      description: 'Coming soon — a fast-paced strategy game about reducing carbon emissions across cities.',
+      xpWin: 100,
+      xpPlay: 20,
+      icon: <Globe className="w-8 h-8 text-emerald-500" />,
+      bgClass: 'from-emerald-500/5 to-teal-500/5 border-emerald-100',
+      tag: 'Climate Action',
+      tagColor: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+      href: '#',
+      status: 'coming-soon',
+    },
+    {
+      id: 'water-flow',
+      sdg: 6,
+      title: 'Water Flow',
+      subtitle: 'Build pipelines to bring clean water to villages',
+      description: 'Coming soon — a puzzle game about routing clean water infrastructure to rural communities.',
+      xpWin: 80,
+      xpPlay: 15,
+      icon: <Globe className="w-8 h-8 text-blue-500" />,
+      bgClass: 'from-blue-500/5 to-cyan-500/5 border-blue-100',
+      tag: 'Clean Water & Sanitation',
+      tagColor: 'bg-blue-100 text-blue-700 border-blue-200',
+      href: '#',
+      status: 'coming-soon',
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-muted-foreground text-sm">Play SDG-themed games to earn XP and deepen your understanding of global goals.</p>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {GAMES.map((game) => (
+          <div
+            key={game.id}
+            className={`relative rounded-2xl border-2 bg-gradient-to-br ${game.bgClass} overflow-hidden flex flex-col`}
+            data-testid={`card-game-${game.id}`}
+          >
+            {game.status === 'coming-soon' && (
+              <div className="absolute top-3 right-3">
+                <span className="text-xs bg-muted border border-border text-muted-foreground px-2 py-0.5 rounded-full font-medium">Soon</span>
+              </div>
+            )}
+            <div className="p-5 flex-1">
+              <div className="flex items-start gap-3 mb-3">
+                <div className="w-14 h-14 rounded-xl bg-white/80 border border-white/50 flex items-center justify-center shadow-sm shrink-0">
+                  <SdgIcon id={game.sdg} size="md" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-lg leading-tight">{game.title}</h3>
+                  <p className="text-xs text-muted-foreground">{game.subtitle}</p>
+                </div>
+              </div>
+              <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${game.tagColor}`}>SDG {game.sdg} · {game.tag}</span>
+              <p className="text-sm text-muted-foreground mt-3 leading-relaxed">{game.description}</p>
+              <div className="flex items-center gap-3 mt-3 text-xs">
+                <span className="flex items-center gap-1 bg-yellow-100 text-yellow-700 border border-yellow-200 rounded-full px-2 py-0.5">
+                  <Zap className="w-3 h-3" />+{game.xpWin} XP win
+                </span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  +{game.xpPlay} XP play
+                </span>
+              </div>
+            </div>
+            <div className="p-4 pt-0">
+              {game.status === 'live' ? (
+                <Button asChild className="w-full group" data-testid={`button-play-game-${game.id}`}>
+                  <Link href={game.href}>
+                    <Gamepad2 className="w-4 h-4 mr-2 group-hover:scale-110 transition-transform" />
+                    Play Now
+                    <ArrowRight className="w-4 h-4 ml-auto" />
+                  </Link>
+                </Button>
+              ) : (
+                <Button disabled variant="outline" className="w-full" data-testid={`button-coming-soon-${game.id}`}>
+                  <Lock className="w-4 h-4 mr-2" />Coming Soon
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
 // IDENTITY SELECTOR (for users without an identity)
 // ─────────────────────────────────────────────
 function IdentitySelector() {
@@ -706,6 +819,9 @@ export default function Gamification() {
           <TabsTrigger value="missions" className="flex items-center gap-1.5 rounded-lg" data-testid="tab-missions">
             <Target className="w-4 h-4" />Missions
           </TabsTrigger>
+          <TabsTrigger value="games" className="flex items-center gap-1.5 rounded-lg" data-testid="tab-games">
+            <Gamepad2 className="w-4 h-4" />Games
+          </TabsTrigger>
           <TabsTrigger value="leaderboard" className="flex items-center gap-1.5 rounded-lg" data-testid="tab-leaderboard">
             <Trophy className="w-4 h-4" />Leaderboard
           </TabsTrigger>
@@ -721,6 +837,7 @@ export default function Gamification() {
         </TabsList>
 
         <TabsContent value="missions"><MissionsTab /></TabsContent>
+        <TabsContent value="games"><GamesTab /></TabsContent>
         <TabsContent value="leaderboard"><LeaderboardTab /></TabsContent>
         <TabsContent value="challenges"><ChallengesTab /></TabsContent>
         <TabsContent value="skills"><SkillTreeTab /></TabsContent>

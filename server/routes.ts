@@ -292,6 +292,20 @@ export async function registerRoutes(
   });
 
   // ========================
+  // XP (for games & direct award)
+  // ========================
+  app.post('/api/xp/add', isAuthenticated, async (req: any, res) => {
+    try {
+      const { amount } = z.object({ amount: z.number().int().min(1).max(500) }).parse(req.body);
+      const identity = await storage.addXpToUser(req.user.claims.sub, amount);
+      res.json(identity);
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      res.status(500).json({ message: "Internal error" });
+    }
+  });
+
+  // ========================
   // MATCHMAKING
   // ========================
   app.get('/api/matchmaking/:userId', isAuthenticated, async (req: any, res) => {
