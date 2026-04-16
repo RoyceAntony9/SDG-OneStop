@@ -7,6 +7,10 @@ import {
   Target,
   Flame,
   Zap,
+  Rss,
+  Shield,
+  Award,
+  FileCheck,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
@@ -29,13 +33,16 @@ const items = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "SDG Repository", url: "/sdgs", icon: Globe },
   { title: "Projects", url: "/projects", icon: Target },
+  { title: "My Submissions", url: "/my-submissions", icon: FileCheck },
+  { title: "Certificates", url: "/my-certificates", icon: Award },
   { title: "Impact Zone", url: "/gamification", icon: Trophy },
+  { title: "Activity Feed", url: "/feed", icon: Rss },
   { title: "Profile", url: "/profile", icon: UserCircle },
 ];
 
 export function AppSidebar() {
   const [location] = useLocation();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { data: identity } = useIdentity();
   const { data: streak } = useStreak();
 
@@ -73,6 +80,30 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        {/* Admin link (only for admin users) */}
+        {user?.role === 'admin' && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Admin</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={location === '/admin'}
+                    tooltip="Admin Dashboard"
+                    className="h-10 transition-all duration-200"
+                  >
+                    <Link href="/admin" className="flex items-center gap-3">
+                      <Shield className="w-5 h-5" />
+                      <span className="font-medium">Admin Dashboard</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         {/* Identity XP Widget */}
         {identity && (
@@ -124,14 +155,14 @@ export function AppSidebar() {
             )}
           </div>
         </div>
-        <a
-          href="/api/logout"
-          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-destructive transition-colors px-2 py-2 rounded-md hover:bg-muted"
+        <button
+          onClick={() => logout()}
+          className="w-full flex items-center gap-2 text-sm text-muted-foreground hover:text-destructive transition-colors px-2 py-2 rounded-md hover:bg-muted"
           data-testid="button-sign-out"
         >
           <LogOut className="w-4 h-4" />
           Sign Out
-        </a>
+        </button>
       </SidebarFooter>
     </Sidebar>
   );

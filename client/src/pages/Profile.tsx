@@ -18,11 +18,114 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { insertUserProfileSchema } from "@shared/schema";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Flame, Zap, TrendingUp, Star, Award, Globe } from "lucide-react";
-import { Link } from "wouter";
+import { Mail, Flame, Zap, TrendingUp, Star, Award, Globe, ImageIcon, Clock, CheckCircle, XCircle, FileCheck } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+
+// My Submissions Component
+function MySubmissions() {
+  const { data: submissions, isLoading } = useQuery({
+    queryKey: ["/api/submissions"],
+    queryFn: async () => {
+      const res = await fetch("/api/submissions", { credentials: "include" });
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "approved":
+        return <Badge className="bg-green-500"><CheckCircle className="w-3 h-3 mr-1" /> Approved</Badge>;
+      case "rejected":
+        return <Badge variant="destructive"><XCircle className="w-3 h-3 mr-1" /> Rejected</Badge>;
+      default:
+        return <Badge variant="outline"><Clock className="w-3 h-3 mr-1" /> Pending</Badge>;
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ImageIcon className="w-4 h-4" /> My Submissions
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {[1, 2].map((i) => (
+              <div key={i} className="h-20 bg-muted animate-pulse rounded-lg" />
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!submissions || submissions.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ImageIcon className="w-4 h-4" /> My Submissions
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-center py-8">
+          <p className="text-muted-foreground">No submissions yet.</p>
+          <p className="text-sm text-muted-foreground mt-1">Participate in an activity and upload your proof!</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <ImageIcon className="w-4 h-4" /> My Submissions
+        </CardTitle>
+        <CardDescription>Your uploaded proofs and their status</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-4">
+          {submissions.map((sub: any) => (
+            <div key={sub.id} className="flex items-center gap-4 p-3 border rounded-lg">
+              {sub.imageUrl && (
+                <img 
+                  src={sub.imageUrl} 
+                  alt="Submission" 
+                  className="w-16 h-16 object-cover rounded-md flex-shrink-0"
+                />
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-1">
+                  {getStatusBadge(sub.status)}
+                  {sub.geoValid && <Badge variant="outline" className="text-xs">Geo-valid</Badge>}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Activity #{sub.activityId} · Submitted {new Date(sub.timestamp).toLocaleDateString()}
+                </p>
+                {sub.aiScore && (
+                  <p className="text-xs text-muted-foreground mt-1">AI Score: {sub.aiScore}</p>
+                )}
+              </div>
+              {sub.status === "approved" && (
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/">View Certificate</Link>
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const [, navigate] = useLocation();
   const { data: profile } = useProfile();
   const { data: identity } = useIdentity();
   const { data: scores } = useScores();
@@ -171,6 +274,9 @@ export default function Profile() {
         </Card>
       )}
 
+      {/* My Submissions */}
+      <MySubmissions />
+
       {/* Settings */}
       <Card>
         <CardHeader>
@@ -224,8 +330,13 @@ export default function Profile() {
       </Card>
 
       <div className="text-center">
-        <Button variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" asChild>
-          <a href="/api/logout" data-testid="button-sign-out">Sign Out</a>
+        <Button
+          variant="outline"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          onClick={() => { logout(); navigate("/login"); }}
+          data-testid="button-sign-out"
+        >
+          Sign Out
         </Button>
       </div>
     </div>

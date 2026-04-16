@@ -1,0 +1,32 @@
+app_name: sdg-onestop
+app_url: https://your-app-name.fly.dev
+
+[build]
+builder: nixpacks
+
+[env]
+NODE_ENV = "production"
+PORT = "5000"
+
+[[services]]
+internal_port = 5000
+protocol = "tcp"
+
+[[services.ports]]
+handlers = ["http"]
+port = 80
+
+[[services.ports]]
+handlers = ["tls", "http"]
+port = 443
+
+[[services.http_checks]]
+interval = 10000
+grace_period = "5s"
+method = "get"
+path = "/"
+protocol = "http"
+timeout = "2000ms"
+
+[deploy]
+strategy = "rolling"

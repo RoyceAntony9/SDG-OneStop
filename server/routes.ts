@@ -1,19 +1,271 @@
 import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
 import { api } from "@shared/routes";
 import { z } from "zod";
-import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { authenticateToken, type AuthRequest } from "./middleware/auth";
+import { uploadImage } from "./middleware/upload";
+import cookieParser from "cookie-parser";
+import { SDG_LIST, SEED_PROJECTS } from "@shared/sdgData";
+import { sdgProjects, submissions, certificates, users } from "@shared/schema";
+import { eq, desc, and } from "drizzle-orm";
+import crypto from "crypto";
+import { generateCertificate } from "./services/certificateService";
+
+// Import new route modules
+import authRoutes from "./routes/authRoutes";
+import activityRoutes from "./routes/activityRoutes";
+import submissionRoutes from "./routes/submissionRoutes";
+import certificateRoutes from "./routes/certificateRoutes";
+import feedRoutes from "./routes/feedRoutes";
+import adminRoutes from "./routes/adminRoutes";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  await setupAuth(app);
-  registerAuthRoutes(app);
+
+  // Mount new modular routes
+  app.use("/api/auth", authRoutes);
+  app.use("/api/activities", activityRoutes);
+  app.use("/api/submissions", submissionRoutes);
+  app.use("/api/certificates", certificateRoutes);
+  app.use("/api/feed", feedRoutes);
+  app.use("/api/admin", adminRoutes);
 
   // ========================
-  // PROJECTS
+  // SDG ENDPOINTS (Simplified Pipeline)
+  // ========================
+
+  // GET /api/sdgs — returns all 17 SDGs
+  app.get("/api/sdgs", (_req, res) => {
+    res.json(SDG_LIST);
+  });
+
+  // GET /api/sdgs/:id — returns single SDG
+  app.get("/api/sdgs/:id", (req, res) => {
+    const id = Number(req.params.id);
+    const sdg = SDG_LIST.find(s => s.id === id);
+    if (!sdg) return res.status(404).json({ message: "SDG not found" });
+    res.json(sdg);
+  });
+
+  // GET /api/sdgs/:id/projects — returns projects for an SDG
+  app.get("/api/sdgs/:id/projects", async (req, res) => {
+    const sdgId = Number(req.params.id);
+    const projects = await db.select().from(sdgProjects).where(eq(sdgProjects.sdgId, sdgId));
+    res.json(projects);
+  });
+
+  // GET /api/sdg-projects — returns all SDG projects
+  app.get("/api/sdg-projects", async (_req, res) => {
+    const projects = await db.select().from(sdgProjects).orderBy(sdgProjects.sdgId);
+    res.json(projects);
+  });
+
+  // GET /api/sdg-projects/:id — returns single project
+  app.get("/api/sdg-projects/:id", async (req, res) => {
+    const [project] = await db.select().from(sdgProjects).where(eq(sdgProjects.id, Number(req.params.id)));
+    if (!project) return res.status(404).json({ message: "Project not found" });
+    res.json(project);
+  });
+
+  // POST /api/sdg-projects/:id/participate — upload proof image
+  app.post("/api/sdg-projects/:id/participate", authenticateToken, uploadImage.single("image"), async (req: any, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const userId = req.user.id;
+
+      // Verify project exists
+      const [project] = await db.select().from(sdgProjects).where(eq(sdgProjects.id, projectId));
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+
+      if (!req.file) {
+        return res.status(400).json({ message: "Proof image is required" });
+      }
+
+      const imageUrl = `/uploads/images/${req.file.filename}`;
+
+      const [submission] = await db.insert(submissions).values({
+        userId,
+        activityId: 0, // not used in simplified flow
+        sdgProjectId: projectId,
+        imageUrl,
+        status: "pending",
+      }).returning();
+
+      res.status(201).json(submission);
+    } catch (err) {
+      console.error("Participate error:", err);
+      res.status(500).json({ message: "Internal error" });
+    }
+  });
+
+  // GET /api/my-submissions — get current user's project submissions
+  app.get("/api/my-submissions", authenticateToken, async (req: any, res) => {
+    const userId = req.user.id;
+    const subs = await db.select().from(submissions)
+      .where(eq(submissions.userId, userId))
+      .orderBy(desc(submissions.timestamp));
+
+    // Enrich with project info
+    const enriched = [];
+    for (const sub of subs) {
+      let project = null;
+      let sdg = null;
+      if (sub.sdgProjectId) {
+        const [p] = await db.select().from(sdgProjects).where(eq(sdgProjects.id, sub.sdgProjectId));
+        if (p) {
+          project = p;
+          sdg = SDG_LIST.find(s => s.id === p.sdgId) || null;
+        }
+      }
+      enriched.push({ ...sub, project, sdg });
+    }
+    res.json(enriched);
+  });
+
+  // GET /api/my-certificates — get current user's certificates
+  app.get("/api/my-certificates", authenticateToken, async (req: any, res) => {
+    const userId = req.user.id;
+    const certs = await db.select().from(certificates)
+      .where(eq(certificates.userId, userId))
+      .orderBy(desc(certificates.issuedAt));
+
+    const enriched = [];
+    for (const cert of certs) {
+      let project = null;
+      let sdg = null;
+      if (cert.sdgProjectId) {
+        const [p] = await db.select().from(sdgProjects).where(eq(sdgProjects.id, cert.sdgProjectId));
+        if (p) {
+          project = p;
+          sdg = SDG_LIST.find(s => s.id === p.sdgId) || null;
+        }
+      }
+      enriched.push({ ...cert, project, sdg });
+    }
+    res.json(enriched);
+  });
+
+  // PATCH /api/sdg-submissions/:id/review — admin approve/reject (simplified)
+  app.patch("/api/sdg-submissions/:id/review", authenticateToken, async (req: any, res) => {
+    try {
+      if (req.user.role !== "admin") {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { status } = req.body;
+      if (!["approved", "rejected"].includes(status)) {
+        return res.status(400).json({ message: "Status must be approved or rejected" });
+      }
+
+      const [submission] = await db.select().from(submissions).where(eq(submissions.id, Number(req.params.id)));
+      if (!submission) return res.status(404).json({ message: "Submission not found" });
+
+      const [updated] = await db.update(submissions)
+        .set({ status })
+        .where(eq(submissions.id, Number(req.params.id)))
+        .returning();
+
+      // If approved, generate certificate
+      if (status === "approved" && submission.sdgProjectId) {
+        const [project] = await db.select().from(sdgProjects).where(eq(sdgProjects.id, submission.sdgProjectId));
+        const [user] = await db.select().from(users).where(eq(users.id, submission.userId));
+
+        if (project && user) {
+          const sdg = SDG_LIST.find(s => s.id === project.sdgId);
+          const certId = crypto.randomUUID();
+          const certData = await generateCertificate({
+            userName: `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email,
+            activityTitle: project.title,
+            sdgTitle: sdg?.title || `SDG ${project.sdgId}`,
+            sdgId: project.sdgId,
+            date: new Date(),
+            certificateId: certId,
+            activityId: 0,
+          });
+
+          await db.insert(certificates).values({
+            userId: submission.userId,
+            activityId: 0,
+            sdgProjectId: submission.sdgProjectId,
+            submissionId: submission.id,
+            certificateUrl: certData.url,
+            certificateHash: certData.hash,
+          });
+        }
+      }
+
+      res.json(updated);
+    } catch (err) {
+      console.error("Review submission error:", err);
+      res.status(500).json({ message: "Internal error" });
+    }
+  });
+
+  // GET /api/sdg-submissions/pending — admin get pending SDG submissions
+  app.get("/api/sdg-submissions/pending", authenticateToken, async (req: any, res) => {
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ message: "Admin access required" });
+    }
+
+    const subs = await db.select().from(submissions)
+      .where(eq(submissions.status, "pending"))
+      .orderBy(desc(submissions.timestamp));
+
+    const enriched = [];
+    for (const sub of subs) {
+      let project = null;
+      let sdg = null;
+      let userName = "Unknown";
+      if (sub.sdgProjectId) {
+        const [p] = await db.select().from(sdgProjects).where(eq(sdgProjects.id, sub.sdgProjectId));
+        if (p) {
+          project = p;
+          sdg = SDG_LIST.find(s => s.id === p.sdgId) || null;
+        }
+      }
+      const [user] = await db.select().from(users).where(eq(users.id, sub.userId));
+      if (user) userName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+      enriched.push({ ...sub, project, sdg, userName });
+    }
+    res.json(enriched);
+  });
+
+  // GET /api/sdg-submissions/all — admin get all SDG submissions
+  app.get("/api/sdg-submissions/all", authenticateToken, async (req: any, res) => {
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ message: "Admin access required" });
+    }
+
+    const subs = await db.select().from(submissions)
+      .orderBy(desc(submissions.timestamp));
+
+    const enriched = [];
+    for (const sub of subs) {
+      let project = null;
+      let sdg = null;
+      let userName = "Unknown";
+      if (sub.sdgProjectId) {
+        const [p] = await db.select().from(sdgProjects).where(eq(sdgProjects.id, sub.sdgProjectId));
+        if (p) {
+          project = p;
+          sdg = SDG_LIST.find(s => s.id === p.sdgId) || null;
+        }
+      }
+      const [user] = await db.select().from(users).where(eq(users.id, sub.userId));
+      if (user) userName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+      enriched.push({ ...sub, project, sdg, userName });
+    }
+    res.json(enriched);
+  });
+
+  // ========================
+  // PROJECTS (legacy routes preserved)
   // ========================
   app.get(api.projects.list.path, async (req, res) => {
     const sdg = req.query.sdg ? Number(req.query.sdg) : undefined;
@@ -27,10 +279,10 @@ export async function registerRoutes(
     res.json(project);
   });
 
-  app.post(api.projects.create.path, isAuthenticated, async (req: any, res) => {
+  app.post(api.projects.create.path, authenticateToken, async (req: any, res) => {
     try {
       const input = api.projects.create.input.parse(req.body);
-      const userId = req.user.claims.sub;
+      const userId = req.user.id;
       const project = await storage.createProject(userId, input);
       await storage.upsertUserScores(userId, { impactScore: 50 });
       await storage.addXpToUser(userId, 50);
@@ -44,7 +296,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post(api.projects.upvote.path, isAuthenticated, async (req, res) => {
+  app.post(api.projects.upvote.path, authenticateToken, async (req, res) => {
     try {
       const project = await storage.upvoteProject(Number(req.params.id));
       res.json(project);
@@ -56,15 +308,15 @@ export async function registerRoutes(
   // ========================
   // PROFILE
   // ========================
-  app.get(api.profile.get.path, isAuthenticated, async (req: any, res) => {
-    const profile = await storage.getUserProfile(req.user.claims.sub);
-    res.json(profile || { userId: req.user.claims.sub, role: 'public', points: 0, badges: [] });
+  app.get(api.profile.get.path, authenticateToken, async (req: any, res) => {
+    const profile = await storage.getUserProfile(req.user.id);
+    res.json(profile || { userId: req.user.id, role: 'public', points: 0, badges: [] });
   });
 
-  app.post(api.profile.update.path, isAuthenticated, async (req: any, res) => {
+  app.post(api.profile.update.path, authenticateToken, async (req: any, res) => {
     try {
       const input = api.profile.update.input.parse(req.body);
-      const profile = await storage.upsertUserProfile({ ...input, userId: req.user.claims.sub });
+      const profile = await storage.upsertUserProfile({ ...input, userId: req.user.id });
       res.json(profile);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -77,15 +329,15 @@ export async function registerRoutes(
   // ========================
   // COLLABORATIONS
   // ========================
-  app.get(api.collaborations.list.path, isAuthenticated, async (req: any, res) => {
-    const collabs = await storage.getCollaborationsForUser(req.user.claims.sub);
+  app.get(api.collaborations.list.path, authenticateToken, async (req: any, res) => {
+    const collabs = await storage.getCollaborationsForUser(req.user.id);
     res.json(collabs);
   });
 
-  app.post(api.collaborations.create.path, isAuthenticated, async (req: any, res) => {
+  app.post(api.collaborations.create.path, authenticateToken, async (req: any, res) => {
     try {
       const input = api.collaborations.create.input.parse(req.body);
-      const collab = await storage.createCollaboration(req.user.claims.sub, input);
+      const collab = await storage.createCollaboration(req.user.id, input);
       res.status(201).json(collab);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -95,7 +347,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch(api.collaborations.update.path, isAuthenticated, async (req: any, res) => {
+  app.patch(api.collaborations.update.path, authenticateToken, async (req: any, res) => {
     try {
       const input = api.collaborations.update.input.parse(req.body);
       const collab = await storage.updateCollaboration(Number(req.params.id), input.status);
@@ -125,15 +377,15 @@ export async function registerRoutes(
   // ========================
   // IDENTITIES
   // ========================
-  app.get('/api/identity', isAuthenticated, async (req: any, res) => {
-    const identity = await storage.getUserIdentity(req.user.claims.sub);
+  app.get('/api/identity', authenticateToken, async (req: any, res) => {
+    const identity = await storage.getUserIdentity(req.user.id);
     res.json(identity || null);
   });
 
-  app.post('/api/identity', isAuthenticated, async (req: any, res) => {
+  app.post('/api/identity', authenticateToken, async (req: any, res) => {
     try {
       const { primaryIdentity } = z.object({ primaryIdentity: z.string().min(1) }).parse(req.body);
-      const identity = await storage.upsertUserIdentity(req.user.claims.sub, primaryIdentity);
+      const identity = await storage.upsertUserIdentity(req.user.id, primaryIdentity);
       res.json(identity);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
@@ -141,21 +393,21 @@ export async function registerRoutes(
     }
   });
 
-  app.get('/api/scores', isAuthenticated, async (req: any, res) => {
-    const scores = await storage.getUserScores(req.user.claims.sub);
-    res.json(scores || { userId: req.user.claims.sub, impactScore: 0, reputationScore: 0, influenceScore: 0 });
+  app.get('/api/scores', authenticateToken, async (req: any, res) => {
+    const scores = await storage.getUserScores(req.user.id);
+    res.json(scores || { userId: req.user.id, impactScore: 0, reputationScore: 0, influenceScore: 0 });
   });
 
   // ========================
   // STREAKS
   // ========================
-  app.get('/api/streak', isAuthenticated, async (req: any, res) => {
-    const streak = await storage.getUserStreak(req.user.claims.sub);
-    res.json(streak || { userId: req.user.claims.sub, currentStreak: 0, longestStreak: 0 });
+  app.get('/api/streak', authenticateToken, async (req: any, res) => {
+    const streak = await storage.getUserStreak(req.user.id);
+    res.json(streak || { userId: req.user.id, currentStreak: 0, longestStreak: 0 });
   });
 
-  app.post('/api/streak/ping', isAuthenticated, async (req: any, res) => {
-    const streak = await storage.updateStreak(req.user.claims.sub);
+  app.post('/api/streak/ping', authenticateToken, async (req: any, res) => {
+    const streak = await storage.updateStreak(req.user.id);
     res.json(streak);
   });
 
@@ -174,7 +426,7 @@ export async function registerRoutes(
     res.json(mission);
   });
 
-  app.post('/api/missions', isAuthenticated, async (req: any, res) => {
+  app.post('/api/missions', authenticateToken, async (req: any, res) => {
     try {
       const input = z.object({
         title: z.string().min(3),
@@ -186,7 +438,7 @@ export async function registerRoutes(
         maxParticipants: z.number().int().min(2).max(200).default(20),
         rewardXp: z.number().int().min(10).default(100),
       }).parse(req.body);
-      const mission = await storage.createMission(req.user.claims.sub, input);
+      const mission = await storage.createMission(req.user.id, input);
       res.status(201).json(mission);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
@@ -194,12 +446,12 @@ export async function registerRoutes(
     }
   });
 
-  app.post('/api/missions/join', isAuthenticated, async (req: any, res) => {
+  app.post('/api/missions/join', authenticateToken, async (req: any, res) => {
     try {
       const { missionId } = z.object({ missionId: z.number().int() }).parse(req.body);
-      const participant = await storage.joinMission(missionId, req.user.claims.sub);
-      await storage.upsertUserScores(req.user.claims.sub, { impactScore: 20 });
-      await storage.addXpToUser(req.user.claims.sub, 20);
+      const participant = await storage.joinMission(missionId, req.user.id);
+      await storage.upsertUserScores(req.user.id, { impactScore: 20 });
+      await storage.addXpToUser(req.user.id, 20);
       res.json(participant);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
@@ -207,12 +459,12 @@ export async function registerRoutes(
     }
   });
 
-  app.post('/api/missions/proof', isAuthenticated, async (req: any, res) => {
+  app.post('/api/missions/proof', authenticateToken, async (req: any, res) => {
     try {
       const { missionId, proof } = z.object({ missionId: z.number().int(), proof: z.string().min(1) }).parse(req.body);
-      const participant = await storage.submitMissionProof(missionId, req.user.claims.sub, proof);
-      await storage.upsertUserScores(req.user.claims.sub, { impactScore: 100 });
-      await storage.addXpToUser(req.user.claims.sub, 100);
+      const participant = await storage.submitMissionProof(missionId, req.user.id, proof);
+      await storage.upsertUserScores(req.user.id, { impactScore: 100 });
+      await storage.addXpToUser(req.user.id, 100);
       res.json(participant);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
@@ -225,8 +477,8 @@ export async function registerRoutes(
     res.json(participants);
   });
 
-  app.get('/api/user/missions', isAuthenticated, async (req: any, res) => {
-    const missions = await storage.getUserMissions(req.user.claims.sub);
+  app.get('/api/user/missions', authenticateToken, async (req: any, res) => {
+    const missions = await storage.getUserMissions(req.user.id);
     res.json(missions);
   });
 
@@ -238,15 +490,15 @@ export async function registerRoutes(
     res.json(skillList);
   });
 
-  app.get('/api/user/skills', isAuthenticated, async (req: any, res) => {
-    const userSkillList = await storage.getUserSkills(req.user.claims.sub);
+  app.get('/api/user/skills', authenticateToken, async (req: any, res) => {
+    const userSkillList = await storage.getUserSkills(req.user.id);
     res.json(userSkillList);
   });
 
-  app.post('/api/skills/unlock', isAuthenticated, async (req: any, res) => {
+  app.post('/api/skills/unlock', authenticateToken, async (req: any, res) => {
     try {
       const { skillId } = z.object({ skillId: z.number().int() }).parse(req.body);
-      const skill = await storage.unlockSkill(req.user.claims.sub, skillId);
+      const skill = await storage.unlockSkill(req.user.id, skillId);
       res.json(skill);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
@@ -263,16 +515,16 @@ export async function registerRoutes(
   });
 
   app.get('/api/challenges/:id/submissions', async (req, res) => {
-    const submissions = await storage.getChallengeSubmissions(Number(req.params.id));
-    res.json(submissions);
+    const subs = await storage.getChallengeSubmissions(Number(req.params.id));
+    res.json(subs);
   });
 
-  app.post('/api/challenges/submit', isAuthenticated, async (req: any, res) => {
+  app.post('/api/challenges/submit', authenticateToken, async (req: any, res) => {
     try {
       const { challengeId, content } = z.object({ challengeId: z.number().int(), content: z.string().min(5) }).parse(req.body);
-      const submission = await storage.submitChallenge(req.user.claims.sub, challengeId, content);
-      await storage.upsertUserScores(req.user.claims.sub, { reputationScore: 30 });
-      await storage.addXpToUser(req.user.claims.sub, 30);
+      const submission = await storage.submitChallenge(req.user.id, challengeId, content);
+      await storage.upsertUserScores(req.user.id, { reputationScore: 30 });
+      await storage.addXpToUser(req.user.id, 30);
       res.json(submission);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
@@ -280,7 +532,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post('/api/challenges/vote', isAuthenticated, async (req: any, res) => {
+  app.post('/api/challenges/vote', authenticateToken, async (req: any, res) => {
     try {
       const { submissionId } = z.object({ submissionId: z.number().int() }).parse(req.body);
       const submission = await storage.voteChallengeSubmission(submissionId);
@@ -292,12 +544,44 @@ export async function registerRoutes(
   });
 
   // ========================
-  // XP (for games & direct award)
+  // ACTIVITY DATA (for dashboard charts)
   // ========================
-  app.post('/api/xp/add', isAuthenticated, async (req: any, res) => {
+  app.get('/api/activity/weekly', authenticateToken, async (req: any, res) => {
+    const userId = req.user.id;
+    const { sql } = await import('drizzle-orm');
+
+    // Get user's submissions grouped by day of week for last 7 days
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const result = [];
+
+    for (let i = 6; i >= 0; i--) {
+      const date = new Date();
+      date.setDate(date.getDate() - i);
+      date.setHours(0, 0, 0, 0);
+
+      const nextDate = new Date(date);
+      nextDate.setDate(nextDate.getDate() + 1);
+
+      const count = await db.select({ count: sql<number>`count(*)` })
+        .from(submissions)
+        .where(sql`${submissions.userId} = ${userId} AND ${submissions.timestamp} >= ${date} AND ${submissions.timestamp} < ${nextDate} AND ${submissions.status} = 'approved'`);
+
+      result.push({
+        name: dayNames[date.getDay()],
+        contributions: Number(count[0]?.count || 0)
+      });
+    }
+
+    res.json(result);
+  });
+
+  // ========================
+  // XP
+  // ========================
+  app.post('/api/xp/add', authenticateToken, async (req: any, res) => {
     try {
       const { amount } = z.object({ amount: z.number().int().min(1).max(500) }).parse(req.body);
-      const identity = await storage.addXpToUser(req.user.claims.sub, amount);
+      const identity = await storage.addXpToUser(req.user.id, amount);
       res.json(identity);
     } catch (err) {
       if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
@@ -308,7 +592,7 @@ export async function registerRoutes(
   // ========================
   // MATCHMAKING
   // ========================
-  app.get('/api/matchmaking/:userId', isAuthenticated, async (req: any, res) => {
+  app.get('/api/matchmaking/:userId', authenticateToken, async (req: any, res) => {
     const matches = await storage.getMatchmaking(req.params.userId);
     res.json(matches);
   });
@@ -319,6 +603,22 @@ export async function registerRoutes(
 }
 
 export async function seedDatabase() {
+  // Seed SDG projects
+  const existingSdgProjects = await db.select().from(sdgProjects);
+  if (existingSdgProjects.length === 0) {
+    console.log("[seed] Seeding 17 SDG projects...");
+    for (const proj of SEED_PROJECTS) {
+      await db.insert(sdgProjects).values({
+        title: proj.title,
+        description: proj.description,
+        location: proj.location,
+        sdgId: proj.sdgId,
+      });
+    }
+    console.log("[seed] ✓ 17 SDG projects seeded successfully");
+  }
+
+  // Seed legacy projects
   const projectList = await storage.getProjects();
   if (projectList.length === 0) {
     const mockAuthor = "mock-author-id";

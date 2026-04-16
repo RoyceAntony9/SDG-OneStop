@@ -15,10 +15,10 @@ export default function Landing() {
           </div>
           <div className="flex items-center gap-4">
             <Button variant="ghost" asChild>
-              <a href="/api/login">Log In</a>
+              <Link href="/login">Log In</Link>
             </Button>
             <Button asChild className="shadow-lg shadow-primary/20">
-              <a href="/api/login">Get Started</a>
+              <Link href="/register">Get Started</Link>
             </Button>
           </div>
         </div>
@@ -42,9 +42,9 @@ export default function Landing() {
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Button size="lg" className="text-lg h-14 px-8 shadow-xl shadow-primary/25 hover:shadow-primary/40 transition-all hover:-translate-y-0.5" asChild>
-                  <a href="/api/login">
+                  <Link href="/login">
                     Start Your Journey <ArrowRight className="ml-2 w-5 h-5" />
-                  </a>
+                  </Link>
                 </Button>
                 <Button size="lg" variant="outline" className="text-lg h-14 px-8 border-2 hover:bg-muted/50" asChild>
                   <a href="#features">Explore Features</a>

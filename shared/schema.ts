@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, varchar, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, varchar, boolean, numeric } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -139,6 +139,70 @@ export const userStreaks = pgTable("user_streaks", {
 });
 
 // ========================
+// SDG PROJECTS (Simplified Pipeline)
+// ========================
+
+export const sdgProjects = pgTable("sdg_projects", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  location: text("location").notNull(),
+  sdgId: integer("sdg_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// ========================
+// PROOF-OF-IMPACT TABLES
+// ========================
+
+export const activities = pgTable("activities", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  lat: numeric("lat").notNull(),
+  lng: numeric("lng").notNull(),
+  radius: integer("radius").notNull().default(200), // meters
+  date: timestamp("date").notNull(),
+  createdBy: varchar("created_by").notNull(),
+  qrCodeUrl: text("qr_code_url"),
+  sdgGoal: integer("sdg_goal").notNull(),
+  status: text("status").notNull().default('active'), // active | closed
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const submissions = pgTable("submissions", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  activityId: integer("activity_id").notNull().default(0),
+  sdgProjectId: integer("sdg_project_id"),
+  imageUrl: text("image_url").notNull(),
+  geoLat: numeric("geo_lat"),
+  geoLng: numeric("geo_lng"),
+  timestamp: timestamp("timestamp").defaultNow(),
+  aiScore: integer("ai_score").default(0),
+  geoValid: boolean("geo_valid").default(false),
+  status: text("status").notNull().default('pending'), // pending | approved | rejected
+});
+
+export const certificates = pgTable("certificates", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  activityId: integer("activity_id").notNull().default(0),
+  sdgProjectId: integer("sdg_project_id"),
+  submissionId: integer("submission_id").notNull(),
+  certificateUrl: text("certificate_url").notNull(),
+  certificateHash: text("certificate_hash"),
+  issuedAt: timestamp("issued_at").defaultNow(),
+});
+
+export const feedLikes = pgTable("feed_likes", {
+  id: serial("id").primaryKey(),
+  submissionId: integer("submission_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// ========================
 // RELATIONS
 // ========================
 
@@ -168,6 +232,28 @@ export const userSkillsRelations = relations(userSkills, ({ one }) => ({
   skill: one(skills, { fields: [userSkills.skillId], references: [skills.id] }),
 }));
 
+export const activitiesRelations = relations(activities, ({ one, many }) => ({
+  creator: one(users, { fields: [activities.createdBy], references: [users.id] }),
+  submissions: many(submissions),
+}));
+
+export const submissionsRelations = relations(submissions, ({ one }) => ({
+  user: one(users, { fields: [submissions.userId], references: [users.id] }),
+  activity: one(activities, { fields: [submissions.activityId], references: [activities.id] }),
+  sdgProject: one(sdgProjects, { fields: [submissions.sdgProjectId], references: [sdgProjects.id] }),
+}));
+
+export const certificatesRelations = relations(certificates, ({ one }) => ({
+  user: one(users, { fields: [certificates.userId], references: [users.id] }),
+  activity: one(activities, { fields: [certificates.activityId], references: [activities.id] }),
+  sdgProject: one(sdgProjects, { fields: [certificates.sdgProjectId], references: [sdgProjects.id] }),
+}));
+
+export const sdgProjectsRelations = relations(sdgProjects, ({ many }) => ({
+  submissions: many(submissions),
+  certificates: many(certificates),
+}));
+
 // ========================
 // INSERT SCHEMAS
 // ========================
@@ -178,6 +264,8 @@ export const insertCollabSchema = createInsertSchema(collaborationRequests).omit
 export const insertMissionSchema = createInsertSchema(missions).omit({ id: true, createdBy: true, status: true });
 export const insertIdentitySchema = createInsertSchema(userIdentities).omit({ id: true, level: true, xp: true, createdAt: true });
 export const insertChallengeSubmissionSchema = createInsertSchema(challengeSubmissions).omit({ id: true, userId: true, votes: true, submittedAt: true });
+export const insertActivitySchema = createInsertSchema(activities).omit({ id: true, createdBy: true, qrCodeUrl: true, status: true, createdAt: true });
+export const insertSubmissionSchema = createInsertSchema(submissions).omit({ id: true, timestamp: true, aiScore: true, geoValid: true, status: true });
 
 // ========================
 // TYPES
@@ -195,6 +283,11 @@ export type UserSkill = typeof userSkills.$inferSelect;
 export type WeeklyChallenge = typeof weeklyChallenges.$inferSelect;
 export type ChallengeSubmission = typeof challengeSubmissions.$inferSelect;
 export type UserStreak = typeof userStreaks.$inferSelect;
+export type Activity = typeof activities.$inferSelect;
+export type Submission = typeof submissions.$inferSelect;
+export type Certificate = typeof certificates.$inferSelect;
+export type FeedLike = typeof feedLikes.$inferSelect;
+export type SdgProject = typeof sdgProjects.$inferSelect;
 
 export type CreateProjectRequest = z.infer<typeof insertProjectSchema>;
 export type UpdateProjectRequest = Partial<CreateProjectRequest>;
@@ -202,3 +295,4 @@ export type CreateCollabRequest = z.infer<typeof insertCollabSchema>;
 export type UpdateCollabRequest = { status: 'accepted' | 'rejected' };
 export type CreateMissionRequest = z.infer<typeof insertMissionSchema>;
 export type CreateIdentityRequest = z.infer<typeof insertIdentitySchema>;
+export type CreateActivityRequest = z.infer<typeof insertActivitySchema>;

@@ -10,6 +10,7 @@ import { SdgIcon } from "@/components/SdgIcon";
 import { Trophy, TrendingUp, Users, Target, ArrowRight, Flame, Zap, Globe, Star } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { useQuery } from "@tanstack/react-query";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -21,6 +22,15 @@ export default function Dashboard() {
   const { data: streak } = useStreak();
   const { mutate: pingStreak } = usePingStreak();
 
+  const { data: weeklyActivity } = useQuery({
+    queryKey: ["/api/activity/weekly"],
+    queryFn: async () => {
+      const res = await fetch("/api/activity/weekly", { credentials: "include" });
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
   useEffect(() => {
     pingStreak();
   }, []);
@@ -28,14 +38,14 @@ export default function Dashboard() {
   const xp = xpProgress(identity?.xp || 0);
   const sdgId = SDG_IDENTITIES.find(i => i.id === identity?.primaryIdentity);
 
-  const activityData = [
-    { name: 'Mon', contributions: 4 },
-    { name: 'Tue', contributions: 7 },
-    { name: 'Wed', contributions: 3 },
-    { name: 'Thu', contributions: 9 },
-    { name: 'Fri', contributions: 5 },
-    { name: 'Sat', contributions: 2 },
-    { name: 'Sun', contributions: 1 },
+  const activityData = weeklyActivity || [
+    { name: 'Mon', contributions: 0 },
+    { name: 'Tue', contributions: 0 },
+    { name: 'Wed', contributions: 0 },
+    { name: 'Thu', contributions: 0 },
+    { name: 'Fri', contributions: 0 },
+    { name: 'Sat', contributions: 0 },
+    { name: 'Sun', contributions: 0 },
   ];
 
   return (

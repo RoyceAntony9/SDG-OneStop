@@ -8,6 +8,8 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { useAuth } from "@/hooks/use-auth";
 import NotFound from "@/pages/not-found";
 import Landing from "@/pages/Landing";
+import Login from "@/pages/Login";
+import Register from "@/pages/Register";
 import Dashboard from "@/pages/Dashboard";
 import Sdgs from "@/pages/Sdgs";
 import Projects from "@/pages/Projects";
@@ -15,6 +17,12 @@ import ProjectDetails from "@/pages/ProjectDetails";
 import Gamification from "@/pages/Gamification";
 import MediDash from "@/pages/MediDash";
 import Profile from "@/pages/Profile";
+import Verify from "@/pages/Verify";
+import Feed from "@/pages/Feed";
+import AdminDashboard from "@/pages/AdminDashboard";
+import SdgDetail from "@/pages/SdgDetail";
+import MySubmissions from "@/pages/MySubmissions";
+import MyCertificates from "@/pages/MyCertificates";
 
 function AuthenticatedApp() {
   const style = {
@@ -34,11 +42,16 @@ function AuthenticatedApp() {
             <Switch>
               <Route path="/" component={Dashboard} />
               <Route path="/sdgs" component={Sdgs} />
+              <Route path="/sdgs/:id" component={SdgDetail} />
               <Route path="/projects" component={Projects} />
               <Route path="/projects/:id" component={ProjectDetails} />
               <Route path="/gamification" component={Gamification} />
               <Route path="/games/medi-dash" component={MediDash} />
               <Route path="/profile" component={Profile} />
+              <Route path="/feed" component={Feed} />
+              <Route path="/my-submissions" component={MySubmissions} />
+              <Route path="/my-certificates" component={MyCertificates} />
+              <Route path="/admin" component={AdminDashboard} />
               <Route component={NotFound} />
             </Switch>
           </main>
@@ -62,11 +75,19 @@ function Router() {
     );
   }
 
-  if (!user) {
-    return <Landing />;
-  }
-
-  return <AuthenticatedApp />;
+  // Public routes (accessible without auth)
+  return (
+    <Switch>
+      <Route path="/login" component={Login} />
+      <Route path="/register" component={Register} />
+      <Route path="/verify/:activityId" component={Verify} />
+      {!user ? (
+        <Route component={Landing} />
+      ) : (
+        <Route component={AuthenticatedApp} />
+      )}
+    </Switch>
+  );
 }
 
 function App() {
